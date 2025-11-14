@@ -1,0 +1,13 @@
+[Unit]
+Description=Custom Fan Controller
+After=multi-user.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/fan-controller-1.0.0.sh --run
+ExecStop=/usr/local/bin/fan-controller-1.0.0.sh --stop
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
