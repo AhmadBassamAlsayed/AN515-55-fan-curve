@@ -12,7 +12,7 @@ HYST=3            # diff to move from one statge to another
 CURVE_TEMPS=(20 25 35 40 50 60 70 80)
 CURVE_SPEEDS=(0 10 15 25 35 45 60 80 100)
 
-CPU_TEMP_CMD="sudo ec-probe read 176"
+CPU_TEMP_CMD="sudo ec-probe read 176 | awk '{print \$1}'"
 GPU_TEMP_CMD="nvidia-smi --query-gpu=temperature.gpu --format=csv,noheader,nounits"
 
 CPU_FAN_CMD="sudo ec-probe write 055"
@@ -96,10 +96,66 @@ apply_hysteresis() {
 }
 
 # -------------------------
+#  FUNCTION: check EC control status
+# -------------------------
+check_fan_control() {
+    echo "Checking EC fan control status..."
+    echo ""
+    
+    REG_033=$(sudo ec-probe read 033 2>/dev/null | awk '{print $1}')
+    REG_034=$(sudo ec-probe read 034 2>/dev/null | awk '{print $1}')
+    
+    echo "EC Register 033: $REG_033"
+    echo "EC Register 034: $REG_034"
+    echo ""
+    
+    # Check if custom control is active
+    if [[ "$REG_033" == "48" && "$REG_034" == "12" ]]; then
+        echo "Status: ✓ CUSTOM FAN CURVE ACTIVE"
+        echo "Fan control is under your custom curve."
+    elif [[ "$REG_033" == "16" && "$REG_034" == "4" ]]; then
+        echo "Status: ✓ AUTO (EC DEFAULT) ACTIVE"
+        echo "Fan control is managed by the EC (automatic)."
+    else
+        echo "Status: ⚠ UNKNOWN CONFIGURATION"
+        echo "EC registers don't match expected values."
+        echo "Expected: 033=48 & 034=12 (custom) OR 033=16 & 034=4 (auto)"
+    fi
+    
+    exit 0
+}
+
+# -------------------------
 #  FUNCTION: stop and restore EC
 # -------------------------
 stop_fan_control() {
     echo "Stopping fan controller and restoring EC control..."
+    
+    # Kill any running instances of this script (except current process)
+    SCRIPT_NAME=$(basename "$0")
+    CURRENT_PID=$$
+    
+    # Find and kill other instances
+    PIDS=$(pgrep -f "$SCRIPT_NAME --run" | grep -v "^${CURRENT_PID}$")
+    
+    if [[ -n "$PIDS" ]]; then
+        echo "Found running fan controller instances. Stopping them..."
+        echo "$PIDS" | xargs -r kill -TERM 2>/dev/null
+        sleep 1
+        
+        # Force kill if still running
+        REMAINING=$(pgrep -f "$SCRIPT_NAME --run" | grep -v "^${CURRENT_PID}$")
+        if [[ -n "$REMAINING" ]]; then
+            echo "Force stopping remaining processes..."
+            echo "$REMAINING" | xargs -r kill -KILL 2>/dev/null
+        fi
+        
+        echo "All fan controller instances stopped."
+    else
+        echo "No running fan controller instances found."
+    fi
+    
+    # Restore EC control
     sudo ec-probe write 034 004
     sudo ec-probe write 033 016
     echo "EC control restored. Exiting."
@@ -124,8 +180,8 @@ start_fan_control() {
     # Main loop
     while true; do
         # Read temps
-        CPU_TR=$($CPU_TEMP_CMD 2>/dev/null | tr -dc '0-9')
-        GPU_TR=$($GPU_TEMP_CMD 2>/dev/null | tr -dc '0-9')
+        CPU_TR=$(eval $CPU_TEMP_CMD 2>/dev/null)
+        GPU_TR=$(eval $GPU_TEMP_CMD 2>/dev/null)
 
         # Fallback zero protection
         [[ -z "$CPU_TR" ]] && CPU_TR=0
@@ -166,9 +222,10 @@ start_fan_control() {
 # -------------------------
 
 if [[ $# -eq 0 ]]; then
-    echo "Usage: $0 [--run|--stop]"
-    echo "  --run   Start the fan controller"
-    echo "  --stop  Stop the fan controller and restore EC control"
+    echo "Usage: $0 [--run|--stop|--check]"
+    echo "  --run    Start the fan controller"
+    echo "  --stop   Stop the fan controller and restore EC control"
+    echo "  --check  Check current fan control status"
     exit 1
 fi
 
@@ -179,9 +236,12 @@ case "$1" in
     --stop)
         stop_fan_control
         ;;
+    --check)
+        check_fan_control
+        ;;
     *)
         echo "Error: Unknown parameter '$1'"
-        echo "Usage: $0 [--run|--stop]"
+        echo "Usage: $0 [--run|--stop|--check]"
         exit 1
         ;;
 esac

@@ -99,8 +99,19 @@ sudo ./fan-controller-1.0.0.sh --stop
 ```
 
 This will:
+- Kill any running fan controller instances
 - Restore default EC fan control
 - Exit the program cleanly
+
+### Check fan control status:
+```bash
+sudo ./fan-controller-1.0.0.sh --check
+```
+
+This will:
+- Read EC registers 033 and 034
+- Display whether custom curve or auto control is active
+- Show current register values
 
 ## Configuration
 
