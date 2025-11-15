@@ -111,7 +111,8 @@ sudo ./fan-controller-1.0.0.sh --check
 This will:
 - Read EC registers 033 and 034
 - Display whether custom curve or auto control is active
-- Show current register values
+- Show current fan speeds (CPU and GPU in %)
+- Show current temperatures
 
 ## Configuration
 

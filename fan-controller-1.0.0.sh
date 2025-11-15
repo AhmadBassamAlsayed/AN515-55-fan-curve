@@ -122,6 +122,25 @@ check_fan_control() {
         echo "Expected: 033=48 & 034=12 (custom) OR 033=16 & 034=4 (auto)"
     fi
     
+    echo ""
+    echo "--- Current Fan Speeds ---"
+    
+    # Read current fan speeds from EC
+    CPU_FAN_SPEED=$(sudo ec-probe read 055 2>/dev/null | awk '{print $1}')
+    GPU_FAN_SPEED=$(sudo ec-probe read 058 2>/dev/null | awk '{print $1}')
+    
+    # Read temperatures
+    CPU_TEMP=$(eval $CPU_TEMP_CMD 2>/dev/null)
+    GPU_TEMP=$(eval $GPU_TEMP_CMD 2>/dev/null)
+    
+    [[ -z "$CPU_FAN_SPEED" ]] && CPU_FAN_SPEED="N/A"
+    [[ -z "$GPU_FAN_SPEED" ]] && GPU_FAN_SPEED="N/A"
+    [[ -z "$CPU_TEMP" ]] && CPU_TEMP="N/A"
+    [[ -z "$GPU_TEMP" ]] && GPU_TEMP="N/A"
+    
+    echo "CPU Fan: ${CPU_FAN_SPEED}% (Temp: ${CPU_TEMP}°C)"
+    echo "GPU Fan: ${GPU_FAN_SPEED}% (Temp: ${GPU_TEMP}°C)"
+    
     exit 0
 }
 
